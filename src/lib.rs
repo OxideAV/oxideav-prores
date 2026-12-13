@@ -64,7 +64,7 @@
 //!   (Tables 12-14) + alpha pixel-sample mapping (§7.5.2).
 //! * [`dct`]       — Textbook f32 8x8 forward/inverse DCT.
 //! * [`quant`]     — Default quant matrices, qScale table, block scans.
-//! * [`slice`]     — Per-slice pack/unpack: per-component encode +
+//! * [`mod@slice`]     — Per-slice pack/unpack: per-component encode +
 //!   inverse slice scan into natural-order blocks.
 //! * [`frame`]     — Frame / picture / slice header layouts.
 //! * [`decoder`]   — `Packet -> VideoFrame`

@@ -40,7 +40,7 @@ pub fn blocks_per_mb(chroma: ChromaFormat) -> usize {
     LUMA_BLOCKS_PER_MB + 2 * chroma_blocks_per_mb(chroma)
 }
 
-/// Output of [`decode_slice`]: blocks in **natural (row-major) order**,
+/// Output of `decode_slice`: blocks in **natural (row-major) order**,
 /// pre-dequant, organized as `[MB0_Y0..Y3, MB0_Cb0..CbN, MB0_Cr0..CrN, MB1_...]`
 /// where N = `chroma_blocks_per_mb(chroma)`.
 pub struct DecodedSlice {
