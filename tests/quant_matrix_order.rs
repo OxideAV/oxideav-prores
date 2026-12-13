@@ -1,3 +1,5 @@
+//! Run the separate corpus checks with `cargo test --test quant_matrix_order -- --ignored`.
+//!
 //! Order-pinned regression tests for quantisation-matrix storage: the
 //! ProRes frame header carries the 8x8 weight matrices in **natural
 //! (raster) coefficient order**, row-major — NOT in the block-scan
@@ -31,11 +33,8 @@
 //!    not. Equivalently: the coefficient read at scanned index `s`
 //!    (natural position `n = INV_SCAN[s]`) is scaled by `qmat[n]`.
 //!
-//! Validator-independent; the fixture check skips when the `docs/`
-//! corpus is absent (standalone CI), matching `quant_matrix_signature.rs`.
 
-use std::fs;
-use std::path::PathBuf;
+mod fixture;
 
 use oxideav_core::VideoFrame;
 use oxideav_core::frame::VideoPlane;
@@ -282,41 +281,8 @@ fn interlaced_encode_places_matrix_bytes_on_wire_verbatim() {
 // 3. Reference fixture bytes carry the natural order on the wire.
 // -------------------------------------------------------------------
 
-/// Extract one raw ProRes frame from a fixture container, or `None`
-/// when the `docs/` corpus is not checked out (standalone CI).
-fn fixture_frame(name: &str) -> Option<Vec<u8>> {
-    let path = PathBuf::from("../../docs/video/prores/fixtures")
-        .join(name)
-        .join("input.mov");
-    let container = match fs::read(&path) {
-        Ok(b) => b,
-        Err(e) => {
-            eprintln!(
-                "skip {name}: missing {} ({e}). docs/ corpus lives in the \
-                 workspace umbrella; the standalone checkout has no fixtures.",
-                path.display()
-            );
-            return None;
-        }
-    };
-    let needle = b"icpf";
-    let mut i = 4usize;
-    while i + 4 <= container.len() {
-        if &container[i..i + 4] == needle {
-            let size_off = i - 4;
-            let frame_size =
-                u32::from_be_bytes(container[size_off..size_off + 4].try_into().unwrap()) as usize;
-            let end = size_off + frame_size;
-            if end <= container.len() && frame_size >= 8 {
-                return Some(container[size_off..end].to_vec());
-            }
-        }
-        i += 1;
-    }
-    panic!("{name}: no ProRes frame found in fixture container");
-}
-
 #[test]
+#[ignore = "requires the separate docs/video/prores/fixtures checkout"]
 fn fixture_wire_bytes_are_natural_order_at_fixed_offsets() {
     // (fixture, expected luma table, expected chroma table). Every
     // corpus stream carries both tables explicitly (flags 0b11).
@@ -334,9 +300,7 @@ fn fixture_wire_bytes_are_natural_order_at_fixed_offsets() {
         ),
     ];
     for (name, want_luma, want_chroma) in cases {
-        let Some(frame) = fixture_frame(name) else {
-            return;
-        };
+        let frame = fixture::first_frame(name);
         // Raw bytes at fixed offsets — deliberately no parse_frame call,
         // so a parser-side permutation could not mask a wire-order change.
         assert_eq!(frame[FLAGS_OFF] & 0b11, 0b11, "{name}: flags (1, 1)");

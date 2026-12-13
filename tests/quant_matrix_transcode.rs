@@ -1,3 +1,5 @@
+//! Run the separate corpus checks with `cargo test --test quant_matrix_transcode -- --ignored`.
+//!
 //! Transcode-forwarding contract for quantisation matrices
 //! (`QuantMatrices::from_header` → `EncoderConfig::with_quant_matrices`).
 //!
@@ -13,8 +15,7 @@
 //! reference stream is opaque data; only this crate's parser + encoder +
 //! decoder run.
 
-use std::fs;
-use std::path::PathBuf;
+mod fixture;
 
 use oxideav_core::frame::VideoPlane;
 use oxideav_core::{
@@ -25,40 +26,6 @@ use oxideav_prores::frame::{ChromaFormat, Profile, parse_frame};
 use oxideav_prores::quant::QuantMatrices;
 
 const CODEC_ID_STR: &str = "prores";
-
-/// Read a fixture frame, or `None` when the `docs/` corpus submodule is
-/// not checked out (standalone CI has no fixtures — skip, don't fail).
-fn fixture_frame(name: &str) -> Option<Vec<u8>> {
-    let path = PathBuf::from("../../docs/video/prores/fixtures")
-        .join(name)
-        .join("input.mov");
-    let container = match fs::read(&path) {
-        Ok(b) => b,
-        Err(e) => {
-            eprintln!(
-                "skip {name}: missing {} ({e}). docs/ corpus lives in the \
-                 workspace umbrella; the standalone checkout has no fixtures.",
-                path.display()
-            );
-            return None;
-        }
-    };
-    let needle = b"icpf";
-    let mut i = 4usize;
-    while i + 4 <= container.len() {
-        if &container[i..i + 4] == needle {
-            let size_off = i - 4;
-            let frame_size =
-                u32::from_be_bytes(container[size_off..size_off + 4].try_into().unwrap()) as usize;
-            let end = size_off + frame_size;
-            if end <= container.len() && frame_size >= 8 {
-                return Some(container[size_off..end].to_vec());
-            }
-        }
-        i += 1;
-    }
-    panic!("no ProRes frame found in {name}");
-}
 
 fn synth(width: u32, height: u32, chroma: ChromaFormat) -> VideoFrame {
     let w = width as usize;
@@ -126,9 +93,7 @@ fn decode(packet: &[u8], width: u32, height: u32, chroma: ChromaFormat) -> Video
 /// re-encode a synthesised frame carrying those matrices, and confirm
 /// the re-encoded header preserves the source matrix pair exactly.
 fn transcode_matrices(name: &str, profile: Profile) {
-    let Some(src_frame) = fixture_frame(name) else {
-        return;
-    };
+    let src_frame = fixture::first_frame(name);
     let (src_fh, _) = parse_frame(&src_frame).expect("parse source header");
     let forwarded = QuantMatrices::from_header(&src_fh);
 
@@ -165,37 +130,42 @@ fn transcode_matrices(name: &str, profile: Profile) {
 }
 
 #[test]
+#[ignore = "requires the separate docs/video/prores/fixtures checkout"]
 fn transcode_proxy_forwards_distinct_chroma() {
     // Proxy is the important case: its chroma table differs from luma,
     // so a faithful transcode must forward both distinct tables.
-    if let Some(frame) = fixture_frame("proxy-1280x720") {
-        let (fh, _) = parse_frame(&frame).unwrap();
-        assert_ne!(fh.luma_qmat, fh.chroma_qmat, "proxy source chroma differs");
-    }
+    let frame = fixture::first_frame("proxy-1280x720");
+    let (fh, _) = parse_frame(&frame).unwrap();
+    assert_ne!(fh.luma_qmat, fh.chroma_qmat, "proxy source chroma differs");
     transcode_matrices("proxy-1280x720", Profile::Proxy);
 }
 
 #[test]
+#[ignore = "requires the separate docs/video/prores/fixtures checkout"]
 fn transcode_lt() {
     transcode_matrices("lt-1280x720", Profile::Lt);
 }
 
 #[test]
+#[ignore = "requires the separate docs/video/prores/fixtures checkout"]
 fn transcode_standard() {
     transcode_matrices("sq-1920x1080", Profile::Standard);
 }
 
 #[test]
+#[ignore = "requires the separate docs/video/prores/fixtures checkout"]
 fn transcode_hq() {
     transcode_matrices("hq-1920x1080", Profile::Hq);
 }
 
 #[test]
+#[ignore = "requires the separate docs/video/prores/fixtures checkout"]
 fn transcode_4444() {
     transcode_matrices("4444-1920x1080", Profile::Prores4444);
 }
 
 #[test]
+#[ignore = "requires the separate docs/video/prores/fixtures checkout"]
 fn transcode_4444xq() {
     transcode_matrices("4444xq-1920x1080", Profile::Prores4444Xq);
 }

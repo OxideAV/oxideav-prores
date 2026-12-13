@@ -1,3 +1,5 @@
+//! Run the separate corpus checks with `cargo test --test interlaced_decode_sha -- --ignored`.
+//!
 //! Decoder-output SHA-256 pin for the two 1920×1080 interlaced fixtures
 //! under `docs/video/prores/fixtures/`.
 //!
@@ -217,22 +219,10 @@ fn sha256_self_check_against_fips_180_4_vectors() {
 
 /// Decode frame 0 of the given fixture (`pal-1080i50` /
 /// `interlaced-tff`) as `yuv422p10le` and return the concatenated
-/// Y/Cb/Cr plane bytes, or `None` when the fixture file is missing
-/// (standalone crate checkout without the docs submodule).
-fn decode_first_frame(name: &str) -> Option<Vec<u8>> {
+/// Y/Cb/Cr plane bytes.
+fn decode_first_frame(name: &str) -> Vec<u8> {
     let in_path = fixture_dir(name).join("input.mov");
-    let bytes = match fs::read(&in_path) {
-        Ok(b) => b,
-        Err(e) => {
-            eprintln!(
-                "skip {name}: missing {} ({e}). docs/ fixtures live in the \
-                 workspace umbrella repo — the standalone crate checkout has \
-                 no corpus.",
-                in_path.display()
-            );
-            return None;
-        }
-    };
+    let bytes = fs::read(&in_path).unwrap_or_else(|e| panic!("{}: {e}", in_path.display()));
     let frames = extract_prores_frames(&bytes);
     assert!(
         !frames.is_empty(),
@@ -261,23 +251,10 @@ fn decode_first_frame(name: &str) -> Option<Vec<u8>> {
         "{name}: decoded frame 0 has {} bytes, expected {FRAME_BYTES} for 1920x1080 yuv422p10le",
         out.len()
     );
-    Some(out)
+    out
 }
 
-/// Parse the first 64 hex chars of an `expected.yuv.sha256` manifest
-/// line. The format the docs/ collaborator ships is
-/// `<hex>  expected.yuv  size=<n>  pix_fmt=yuv422p10le` (the trailing
-/// fields are advisory). Returns `None` when the manifest file is
-/// missing or unparseable.
-fn read_reference_sha_hex(name: &str) -> Option<String> {
-    let path = fixture_dir(name).join("expected.yuv.sha256");
-    let text = fs::read_to_string(&path).ok()?;
-    let first_token = text.split_whitespace().next()?;
-    if first_token.len() < 64 || !first_token.chars().all(|c| c.is_ascii_hexdigit()) {
-        return None;
-    }
-    Some(first_token[..64].to_ascii_lowercase())
-}
+mod manifest;
 
 /// RDD 36 §5.1 / §7.5.3 — interlaced TFF 1920×1080 apcn frame 0
 /// decode pin. Hashes the Y/Cb/Cr byte stream as the decoder emits it
@@ -285,15 +262,14 @@ fn read_reference_sha_hex(name: &str) -> Option<String> {
 /// requires a CHANGELOG entry; drift outside an intentional IDCT
 /// switch is a real regression.
 #[test]
+#[ignore = "requires the separate docs/video/prores/fixtures checkout"]
 fn interlaced_tff_frame0_sha_pin() {
-    let Some(bytes) = decode_first_frame("interlaced-tff") else {
-        return;
-    };
+    let bytes = decode_first_frame("interlaced-tff");
     let our = hex(&sha256(&bytes));
-    let reference = read_reference_sha_hex("interlaced-tff");
+    let reference = manifest::reference_sha(&fixture_dir("interlaced-tff"));
     eprintln!(
         "interlaced-tff frame 0: OUR_SHA256={our} REFERENCE_SHA256={}",
-        reference.as_deref().unwrap_or("<missing>")
+        reference
     );
     assert_eq!(
         our, OUR_FRAME0_SHA256_HEX,
@@ -310,15 +286,14 @@ fn interlaced_tff_frame0_sha_pin() {
 /// mismatch points to container state leaking into the elementary
 /// decoder.
 #[test]
+#[ignore = "requires the separate docs/video/prores/fixtures checkout"]
 fn pal_1080i50_frame0_sha_pin() {
-    let Some(bytes) = decode_first_frame("pal-1080i50") else {
-        return;
-    };
+    let bytes = decode_first_frame("pal-1080i50");
     let our = hex(&sha256(&bytes));
-    let reference = read_reference_sha_hex("pal-1080i50");
+    let reference = manifest::reference_sha(&fixture_dir("pal-1080i50"));
     eprintln!(
         "pal-1080i50 frame 0: OUR_SHA256={our} REFERENCE_SHA256={}",
-        reference.as_deref().unwrap_or("<missing>")
+        reference
     );
     assert_eq!(
         our, OUR_FRAME0_SHA256_HEX,
@@ -336,13 +311,10 @@ fn pal_1080i50_frame0_sha_pin() {
 /// (display matrix, edit list, sample-description ordering) leaks
 /// into the inner ProRes decoder.
 #[test]
+#[ignore = "requires the separate docs/video/prores/fixtures checkout"]
 fn interlaced_tff_and_pal_decode_identically() {
-    let Some(a) = decode_first_frame("interlaced-tff") else {
-        return;
-    };
-    let Some(b) = decode_first_frame("pal-1080i50") else {
-        return;
-    };
+    let a = decode_first_frame("interlaced-tff");
+    let b = decode_first_frame("pal-1080i50");
     assert_eq!(
         a.len(),
         b.len(),

@@ -1,3 +1,5 @@
+//! Run the separate corpus checks with `cargo test --test progressive_decode_sha -- --ignored`.
+//!
 //! Decoder-output SHA-256 pin for the progressive (single-picture) 422
 //! + 444 fixtures under `docs/video/prores/fixtures/`.
 //!
@@ -36,9 +38,8 @@
 //! decoder uses an Annex A-compliant float IDCT — RDD 36 §7.4 permits
 //! either, with up to ~1-LSB divergence between the two formulations.
 //! The pinned constant in this test is therefore the float-IDCT SHA;
-//! both SHAs are reported in the test log (`OUR_SHA256` vs
-//! `REFERENCE_SHA256`) so the magnitude of the divergence stays
-//! visible without flipping the test red on a permitted IDCT choice.
+//! the reference digest is logged separately. The pixel-level comparisons
+//! in docs_corpus measure the size of any differences.
 //!
 //! Update procedure when the IDCT path legitimately changes: run the
 //! affected test, copy the printed `OUR_SHA256` value, replace the
@@ -182,15 +183,7 @@ fn hex(b: &[u8]) -> String {
     s
 }
 
-fn read_reference_sha_hex(name: &str) -> Option<String> {
-    let path = fixture_dir(name).join("expected.yuv.sha256");
-    let text = fs::read_to_string(&path).ok()?;
-    let first_token = text.split_whitespace().next()?;
-    if first_token.len() < 64 || !first_token.chars().all(|c| c.is_ascii_hexdigit()) {
-        return None;
-    }
-    Some(first_token[..64].to_ascii_lowercase())
-}
+mod manifest;
 
 // ---------------------------------------------------------------------
 // Per-fixture pin spec.
@@ -228,21 +221,9 @@ impl PinSpec {
         yuv + alpha
     }
 
-    fn decode_first_frame(&self) -> Option<Vec<u8>> {
+    fn decode_first_frame(&self) -> Vec<u8> {
         let in_path = fixture_dir(self.name).join("input.mov");
-        let bytes = match fs::read(&in_path) {
-            Ok(b) => b,
-            Err(e) => {
-                eprintln!(
-                    "skip {}: missing {} ({e}). docs/ fixtures live in the \
-                     workspace umbrella repo — the standalone crate checkout \
-                     has no corpus.",
-                    self.name,
-                    in_path.display()
-                );
-                return None;
-            }
-        };
+        let bytes = fs::read(&in_path).unwrap_or_else(|e| panic!("{}: {e}", in_path.display()));
         let frames = extract_prores_frames(&bytes);
         assert!(
             !frames.is_empty(),
@@ -278,19 +259,16 @@ impl PinSpec {
             self.chroma,
             self.planes
         );
-        Some(out)
+        out
     }
 
     fn assert_sha_pin(&self) {
-        let Some(bytes) = self.decode_first_frame() else {
-            return;
-        };
+        let bytes = self.decode_first_frame();
         let our = hex(&sha256(&bytes));
-        let reference = read_reference_sha_hex(self.name);
+        let reference = manifest::reference_sha(&fixture_dir(self.name));
         eprintln!(
             "{} frame 0: OUR_SHA256={our} REFERENCE_SHA256={}",
-            self.name,
-            reference.as_deref().unwrap_or("<missing>")
+            self.name, reference
         );
         assert_eq!(
             our, self.pinned_sha_hex,
@@ -356,6 +334,7 @@ const PRORES4444_ALPHA_FRAME0_SHA: &str =
 // ---------------------------------------------------------------------
 
 #[test]
+#[ignore = "requires the separate docs/video/prores/fixtures checkout"]
 fn proxy_1280x720_frame0_sha_pin() {
     PinSpec {
         name: "proxy-1280x720",
@@ -369,6 +348,7 @@ fn proxy_1280x720_frame0_sha_pin() {
 }
 
 #[test]
+#[ignore = "requires the separate docs/video/prores/fixtures checkout"]
 fn lt_1280x720_frame0_sha_pin() {
     PinSpec {
         name: "lt-1280x720",
@@ -382,6 +362,7 @@ fn lt_1280x720_frame0_sha_pin() {
 }
 
 #[test]
+#[ignore = "requires the separate docs/video/prores/fixtures checkout"]
 fn sq_1920x1080_frame0_sha_pin() {
     PinSpec {
         name: "sq-1920x1080",
@@ -395,6 +376,7 @@ fn sq_1920x1080_frame0_sha_pin() {
 }
 
 #[test]
+#[ignore = "requires the separate docs/video/prores/fixtures checkout"]
 fn hq_1920x1080_frame0_sha_pin() {
     PinSpec {
         name: "hq-1920x1080",
@@ -408,6 +390,7 @@ fn hq_1920x1080_frame0_sha_pin() {
 }
 
 #[test]
+#[ignore = "requires the separate docs/video/prores/fixtures checkout"]
 fn prores4444_1920x1080_frame0_sha_pin() {
     PinSpec {
         name: "4444-1920x1080",
@@ -421,6 +404,7 @@ fn prores4444_1920x1080_frame0_sha_pin() {
 }
 
 #[test]
+#[ignore = "requires the separate docs/video/prores/fixtures checkout"]
 fn prores4444xq_1920x1080_frame0_sha_pin() {
     PinSpec {
         name: "4444xq-1920x1080",
@@ -434,6 +418,7 @@ fn prores4444xq_1920x1080_frame0_sha_pin() {
 }
 
 #[test]
+#[ignore = "requires the separate docs/video/prores/fixtures checkout"]
 fn prores4444_alpha_frame0_sha_pin() {
     PinSpec {
         name: "4444-with-alpha",

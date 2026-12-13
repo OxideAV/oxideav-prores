@@ -1,3 +1,5 @@
+//! Run the separate corpus checks with `cargo test --test interlaced_decode_sha_128x128 -- --ignored`.
+//!
 //! Decoder-output SHA-256 pin for the in-tree small interlaced apcn
 //! fixture `docs/video/prores/fixtures/interlaced-tff-128x128-apcn/`.
 //!
@@ -232,23 +234,10 @@ fn sha256_self_check_against_fips_180_4_vectors() {
 }
 
 /// Decode the requested frame index of the 128×128 fixture as
-/// `yuv422p10le` and return the concatenated Y/Cb/Cr plane bytes, or
-/// `None` when the fixture file is missing (standalone crate
-/// checkout without the docs submodule).
-fn decode_frame_bytes(idx: usize) -> Option<Vec<u8>> {
+/// yuv422p10le and return the concatenated Y/Cb/Cr plane bytes.
+fn decode_frame_bytes(idx: usize) -> Vec<u8> {
     let in_path = fixture_dir().join("input.mov");
-    let bytes = match fs::read(&in_path) {
-        Ok(b) => b,
-        Err(e) => {
-            eprintln!(
-                "skip 128x128 SHA pin: missing {} ({e}). docs/ fixtures \
-                 live in the workspace umbrella repo — the standalone \
-                 crate checkout has no corpus.",
-                in_path.display()
-            );
-            return None;
-        }
-    };
+    let bytes = fs::read(&in_path).unwrap_or_else(|e| panic!("{}: {e}", in_path.display()));
     let frames = extract_prores_frames(&bytes);
     assert!(
         frames.len() > idx,
@@ -279,20 +268,10 @@ fn decode_frame_bytes(idx: usize) -> Option<Vec<u8>> {
         "decoded frame {idx} has {} bytes, expected {FRAME_BYTES} for 128x128 yuv422p10le",
         out.len()
     );
-    Some(out)
+    out
 }
 
-/// Parse the first 64 hex chars of an `expected.yuv.sha256` manifest
-/// line. Format: `<hex>  expected.yuv  size=<n>  pix_fmt=yuv422p10le`.
-fn read_reference_sha_hex() -> Option<String> {
-    let path = fixture_dir().join("expected.yuv.sha256");
-    let text = fs::read_to_string(&path).ok()?;
-    let first_token = text.split_whitespace().next()?;
-    if first_token.len() < 64 || !first_token.chars().all(|c| c.is_ascii_hexdigit()) {
-        return None;
-    }
-    Some(first_token[..64].to_ascii_lowercase())
-}
+mod manifest;
 
 /// RDD 36 §5.1 / §7.5.3 — frame 0 of the 128×128 TFF apcn fixture.
 /// Pins the decoder's exact Y/Cb/Cr byte output (yuv422p10le) so any
@@ -300,10 +279,9 @@ fn read_reference_sha_hex() -> Option<String> {
 /// field-row deinterleave, the §5.3 slice walker, or the §7.4 IDCT
 /// path flips the test red instead of silently shifting output.
 #[test]
+#[ignore = "requires the separate docs/video/prores/fixtures checkout"]
 fn interlaced_128x128_tff_frame0_sha_pin() {
-    let Some(bytes) = decode_frame_bytes(0) else {
-        return;
-    };
+    let bytes = decode_frame_bytes(0);
     let our = hex(&sha256(&bytes));
     eprintln!("interlaced-tff-128x128-apcn frame 0: OUR_SHA256={our}");
     assert_eq!(
@@ -321,10 +299,9 @@ fn interlaced_128x128_tff_frame0_sha_pin() {
 /// where the §5.1 walker silently re-decodes frame 0 twice would
 /// surface here as a SHA collision.
 #[test]
+#[ignore = "requires the separate docs/video/prores/fixtures checkout"]
 fn interlaced_128x128_tff_frame1_sha_pin() {
-    let Some(bytes) = decode_frame_bytes(1) else {
-        return;
-    };
+    let bytes = decode_frame_bytes(1);
     let our = hex(&sha256(&bytes));
     eprintln!("interlaced-tff-128x128-apcn frame 1: OUR_SHA256={our}");
     assert_eq!(
@@ -348,13 +325,10 @@ fn interlaced_128x128_tff_frame1_sha_pin() {
 /// read from the manifest and reported in the test log alongside ours
 /// so the gap stays visible.
 #[test]
+#[ignore = "requires the separate docs/video/prores/fixtures checkout"]
 fn interlaced_128x128_tff_concatenated_sha_pin() {
-    let Some(f0) = decode_frame_bytes(0) else {
-        return;
-    };
-    let Some(f1) = decode_frame_bytes(1) else {
-        return;
-    };
+    let f0 = decode_frame_bytes(0);
+    let f1 = decode_frame_bytes(1);
     let mut all = Vec::with_capacity(2 * FRAME_BYTES);
     all.extend_from_slice(&f0);
     all.extend_from_slice(&f1);
@@ -364,11 +338,18 @@ fn interlaced_128x128_tff_concatenated_sha_pin() {
         "concatenated frame bytes should be exactly 2 × FRAME_BYTES"
     );
     let our = hex(&sha256(&all));
-    let reference = read_reference_sha_hex();
+    let reference = manifest::reference_sha(&fixture_dir());
+    let path = fixture_dir().join("expected.yuv");
+    let expected = fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    assert_eq!(
+        hex(&sha256(&expected)),
+        reference,
+        "staged YUV and manifest disagree"
+    );
     eprintln!(
         "interlaced-tff-128x128-apcn concat (frame0 || frame1): \
          OUR_SHA256={our} REFERENCE_SHA256={}",
-        reference.as_deref().unwrap_or("<missing>")
+        reference
     );
     assert_eq!(
         our, OUR_FULL_SHA256_HEX,

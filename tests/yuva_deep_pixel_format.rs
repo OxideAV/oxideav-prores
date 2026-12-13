@@ -1,3 +1,5 @@
+//! Run the separate corpus checks with `cargo test --test yuva_deep_pixel_format -- --ignored`.
+//!
 //! Deep alpha-typed pixel-format surface
 //! (`PixelFormat::Yuva4(2|4)4P{10,12,16}Le`) on both codec directions,
 //! plus the 16-bit colour surfaces (`Yuv4(2|4)4P16Le`) they build on.
@@ -714,44 +716,18 @@ fn untyped_16le_surface_roundtrips_and_carries_exact_alpha() {
 
 // ─────────── real reference bitstream through the deep surfaces ───────────
 
-/// Decode the first frame of the in-tree `4444-with-alpha` reference
+mod fixture;
+
+/// Decode the first frame of the staged 4444-with-alpha reference
 /// fixture (1920×1080 ap4h, 16-bit coded alpha, real third-party
 /// encoder bytes) through `Yuva444P16Le` and pin byte-equality with
 /// the untyped 16-bit decode — plus the §7.5.2 12↔16 relation against
 /// the `Yuva444P12Le` surface on the same bytes.
-///
-/// Skips when the workspace `docs/` corpus is not checked out next to
-/// the crate (standalone CI).
 #[test]
+#[ignore = "requires the separate docs/video/prores/fixtures checkout"]
 fn deep_typed_surfaces_on_reference_fixture() {
-    let path =
-        std::path::PathBuf::from("../../docs/video/prores/fixtures/4444-with-alpha/input.mov");
-    let mov = match std::fs::read(&path) {
-        Ok(b) => b,
-        Err(e) => {
-            eprintln!(
-                "skip: missing {} ({e}). docs/ fixtures live in the workspace checkout only.",
-                path.display()
-            );
-            return;
-        }
-    };
-    // First ProRes frame container: scan for 'icpf', read the preceding
-    // big-endian frame_size (RDD 36 §5.1).
-    let mut frame_bytes: Option<&[u8]> = None;
-    let mut i = 4usize;
-    while i + 4 <= mov.len() {
-        if &mov[i..i + 4] == b"icpf" {
-            let size_off = i - 4;
-            let fs = u32::from_be_bytes(mov[size_off..size_off + 4].try_into().unwrap()) as usize;
-            if fs >= 8 && size_off + fs <= mov.len() {
-                frame_bytes = Some(&mov[size_off..size_off + fs]);
-                break;
-            }
-        }
-        i += 1;
-    }
-    let pkt = frame_bytes.expect("no icpf frame in fixture container");
+    let pkt = fixture::first_frame("4444-with-alpha");
+    let pkt = pkt.as_slice();
 
     let (fh, _) = parse_frame(pkt).expect("parse fixture frame");
     assert_eq!(fh.alpha_channel_type, 2, "fixture premise: 16-bit alpha");

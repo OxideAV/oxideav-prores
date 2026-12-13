@@ -1,3 +1,5 @@
+//! Run the separate corpus checks with `cargo test --test alpha_array_length_reference -- --ignored`.
+//!
 //! Locks the RDD 36 §7.5.3 scanned-alpha **array length** for the
 //! partial bottom macroblock row directly against the real reference
 //! ProRes 4444 bitstream — no external validator, no synthetic encoder
@@ -55,35 +57,12 @@
 //! Clean-room note: the only inputs are SMPTE RDD 36 §7.5.3 and the
 //! project's own reference fixture bytes. No external decoder consulted.
 
-use std::fs;
-use std::path::PathBuf;
+mod fixture;
 
 use oxideav_prores::alpha::{AlphaChannelType, decode_scanned_alpha};
 
 /// Macroblock side in luma samples (RDD 36 §6.2).
 const MB_SIDE_PX: usize = 16;
-
-/// Return the first ProRes frame container (`size + 'icpf' + …`) found in
-/// a QuickTime `mdat`. The fixture's `mov` carries the elementary
-/// ProRes frames back to back inside `mdat`; we scan for the `icpf`
-/// fourcc and read the preceding big-endian `frame_size` (RDD 36 §5.1).
-fn first_prores_frame(container: &[u8]) -> &[u8] {
-    let needle = b"icpf";
-    let mut i = 4usize;
-    while i + 4 <= container.len() {
-        if &container[i..i + 4] == needle {
-            let size_off = i - 4;
-            let frame_size =
-                u32::from_be_bytes(container[size_off..size_off + 4].try_into().unwrap()) as usize;
-            let end = size_off + frame_size;
-            if frame_size >= 8 && end <= container.len() {
-                return &container[size_off..end];
-            }
-        }
-        i += 1;
-    }
-    panic!("no ProRes 'icpf' frame found in fixture container");
-}
 
 /// Geometry + raw scanned-alpha blob extracted from one slice of a real
 /// ProRes 4444 frame.
@@ -147,26 +126,6 @@ fn extract_slice_alpha(frame: &[u8], target_idx: usize) -> SliceAlpha<'_> {
     }
 }
 
-/// Read the reference fixture, or `None` when the `docs/` corpus is not
-/// present. The fixtures live in the workspace umbrella repo; a
-/// standalone crate checkout (and the per-crate CI matrix) has no corpus,
-/// so these reference-byte tests skip there exactly like the
-/// `progressive_decode_sha` / `interlaced_decode_sha` SHA pins do.
-fn fixture_mov() -> Option<Vec<u8>> {
-    let p = PathBuf::from("../../docs/video/prores/fixtures/4444-with-alpha/input.mov");
-    match fs::read(&p) {
-        Ok(b) => Some(b),
-        Err(e) => {
-            eprintln!(
-                "skip: missing {} ({e}). docs/ fixtures live in the workspace \
-                 umbrella repo — the standalone crate checkout has no corpus.",
-                p.display()
-            );
-            None
-        }
-    }
-}
-
 /// The bottom macroblock row of the 1920×1080 fixture is MB row 67
 /// (`height_in_mb = ceil(1080/16) = 68`). Slice 1005 is the first slice
 /// of that row (`15 slices/row × 67 rows = 1005`), spanning MBs 0..=7 at
@@ -174,9 +133,9 @@ fn fixture_mov() -> Option<Vec<u8>> {
 const BOTTOM_ROW_FIRST_SLICE: usize = 1005;
 
 #[test]
+#[ignore = "requires the separate docs/video/prores/fixtures checkout"]
 fn reference_bottom_mb_row_alpha_blob_is_full_height_not_visible_height() {
-    let Some(mov) = fixture_mov() else { return };
-    let frame = first_prores_frame(&mov);
+    let frame = &fixture::first_frame("4444-with-alpha");
     let sa = extract_slice_alpha(frame, BOTTOM_ROW_FIRST_SLICE);
 
     // Sanity: this is an 8-MB-wide slice (128 columns).
@@ -225,9 +184,9 @@ fn reference_bottom_mb_row_alpha_blob_is_full_height_not_visible_height() {
 /// the §7.5.3-literal length. This guards against the conclusion holding
 /// only for the left-edge slice.
 #[test]
+#[ignore = "requires the separate docs/video/prores/fixtures checkout"]
 fn reference_bottom_mb_row_full_height_holds_for_every_slice() {
-    let Some(mov) = fixture_mov() else { return };
-    let frame = first_prores_frame(&mov);
+    let frame = &fixture::first_frame("4444-with-alpha");
 
     // 15 slices per MB row for 1920 px (120 MBs / 8 MBs-per-slice).
     let slices_per_row = 1920 / MB_SIDE_PX / 8;
@@ -255,9 +214,9 @@ fn reference_bottom_mb_row_full_height_holds_for_every_slice() {
 /// array length is uniformly `16 * slice_size_in_mb * 16` and the
 /// bottom-row blob is not a special shorter shape.
 #[test]
+#[ignore = "requires the separate docs/video/prores/fixtures checkout"]
 fn reference_interior_mb_row_alpha_blob_is_full_height() {
-    let Some(mov) = fixture_mov() else { return };
-    let frame = first_prores_frame(&mov);
+    let frame = &fixture::first_frame("4444-with-alpha");
     let sa = extract_slice_alpha(frame, 0);
     let cols = sa.mb_count * MB_SIDE_PX;
     let full_n = cols * MB_SIDE_PX;

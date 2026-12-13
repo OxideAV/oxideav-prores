@@ -1,3 +1,5 @@
+//! Run the separate corpus checks with `cargo test --test quant_matrix_explicit_carriage -- --ignored`.
+//!
 //! `EncoderConfig::explicit_qmat_carriage` — the both-tables frame
 //! header form the reference streams always use.
 //!
@@ -19,10 +21,9 @@
 //!    the new field left at `false` (no SHA drift);
 //! 4. form parity with the corpus: with the signature preset, the
 //!    emitted flags byte and both wire tables equal the reference
-//!    fixture's bytes at the same offsets (skips when `docs/` is absent).
+//!    fixture's bytes at the same offsets.
 
-use std::fs;
-use std::path::PathBuf;
+mod fixture;
 
 use oxideav_core::frame::VideoPlane;
 use oxideav_core::{
@@ -228,34 +229,12 @@ fn default_config_output_is_unchanged() {
 }
 
 #[test]
+#[ignore = "requires the separate docs/video/prores/fixtures checkout"]
 fn explicit_carriage_matches_reference_fixture_header_form() {
     // With the signature preset + explicit carriage, the flags byte and
     // both wire tables must equal the reference fixture's bytes at the
-    // same offsets. Skips when the docs/ corpus is absent (standalone CI).
-    let path = PathBuf::from("../../docs/video/prores/fixtures/sq-1920x1080/input.mov");
-    let container = match fs::read(&path) {
-        Ok(b) => b,
-        Err(e) => {
-            eprintln!("skip: missing {} ({e})", path.display());
-            return;
-        }
-    };
-    // Locate the raw frame inside the container.
-    let mut fixture_frame: Option<Vec<u8>> = None;
-    let mut i = 4usize;
-    while i + 4 <= container.len() {
-        if &container[i..i + 4] == b"icpf" {
-            let size_off = i - 4;
-            let frame_size =
-                u32::from_be_bytes(container[size_off..size_off + 4].try_into().unwrap()) as usize;
-            if size_off + frame_size <= container.len() && frame_size >= 8 {
-                fixture_frame = Some(container[size_off..size_off + frame_size].to_vec());
-                break;
-            }
-        }
-        i += 1;
-    }
-    let fixture = fixture_frame.expect("no ProRes frame in fixture container");
+    // same offsets.
+    let fixture = fixture::first_frame("sq-1920x1080");
 
     let ours = encode_with(
         EncoderConfig::signature_for_profile(Profile::Standard).with_explicit_qmat_carriage(),

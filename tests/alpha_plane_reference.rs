@@ -1,3 +1,5 @@
+//! Run the separate corpus checks with `cargo test --test alpha_plane_reference -- --ignored`.
+//!
 //! Locks the FULL decoder alpha-plane output (RDD 36 §7.5.2 promotion +
 //! §7.5.3 placement) byte-for-byte against an independent reconstruction
 //! built straight from the reference ProRes 4444 bitstream.
@@ -38,8 +40,7 @@
 //! Clean-room note: inputs are SMPTE RDD 36 §7.5.2 / §7.5.3 and the
 //! project's own reference fixture bytes. No external decoder consulted.
 
-use std::fs;
-use std::path::PathBuf;
+mod fixture;
 
 use oxideav_prores::alpha::{AlphaChannelType, decode_scanned_alpha};
 use oxideav_prores::decoder::{BitDepth, decode_packet_with_depth};
@@ -69,28 +70,6 @@ fn out_max_for(depth: BitDepth) -> u64 {
         BitDepth::Sixteen => 65535,
         _ => unreachable!("variant not exercised by this test"),
     }
-}
-
-/// Return the first ProRes frame container (`size + 'icpf' + …`) in a
-/// QuickTime `mdat`. The fixture carries elementary ProRes frames back to
-/// back; scan for the `icpf` fourcc and read the preceding big-endian
-/// `frame_size` (RDD 36 §5.1).
-fn first_prores_frame(container: &[u8]) -> &[u8] {
-    let needle = b"icpf";
-    let mut i = 4usize;
-    while i + 4 <= container.len() {
-        if &container[i..i + 4] == needle {
-            let size_off = i - 4;
-            let frame_size =
-                u32::from_be_bytes(container[size_off..size_off + 4].try_into().unwrap()) as usize;
-            let end = size_off + frame_size;
-            if frame_size >= 8 && end <= container.len() {
-                return &container[size_off..end];
-            }
-        }
-        i += 1;
-    }
-    panic!("no ProRes 'icpf' frame found in fixture container");
 }
 
 /// Picture / slice geometry parsed from a progressive ProRes 4444 frame
@@ -220,21 +199,6 @@ fn reconstruct_alpha_plane(frame: &[u8], pic: &Picture, out_max: u64) -> Vec<u16
     plane
 }
 
-fn fixture_mov() -> Option<Vec<u8>> {
-    let p = PathBuf::from("../../docs/video/prores/fixtures/4444-with-alpha/input.mov");
-    match fs::read(&p) {
-        Ok(b) => Some(b),
-        Err(e) => {
-            eprintln!(
-                "skip: missing {} ({e}). docs/ fixtures live in the workspace \
-                 umbrella repo — the standalone crate checkout has no corpus.",
-                p.display()
-            );
-            None
-        }
-    }
-}
-
 /// Compare the decoder's emitted alpha plane against the independent
 /// §7.5.2/§7.5.3 reconstruction at one requested output bit depth.
 fn check_at_depth(frame: &[u8], pic: &Picture, depth: BitDepth) {
@@ -291,9 +255,9 @@ fn check_at_depth(frame: &[u8], pic: &Picture, depth: BitDepth) {
 /// §7.5.2 conversion supports (which the corpus never exercises because it
 /// only decodes the fixture at 12-bit).
 #[test]
+#[ignore = "requires the separate docs/video/prores/fixtures checkout"]
 fn decoder_alpha_plane_matches_independent_reconstruction() {
-    let Some(mov) = fixture_mov() else { return };
-    let frame = first_prores_frame(&mov);
+    let frame = &fixture::first_frame("4444-with-alpha");
     let pic = parse_picture(frame);
     assert_eq!((pic.width, pic.height), (1920, 1080));
     assert_eq!(pic.mbs_per_slice, 8);

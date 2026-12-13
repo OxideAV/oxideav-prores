@@ -1,3 +1,5 @@
+//! Run the separate corpus checks with `cargo test --test quant_matrix_signature -- --ignored`.
+//!
 //! Cross-validation of the per-profile signature quantisation matrices
 //! (`quant::SIGNATURE_*_QMAT`, `QuantMatrices::signature_for_profile`)
 //! against the reference ProRes streams in the in-tree corpus.
@@ -22,66 +24,27 @@
 //! the order the decoder applies it in (see `signature_matrices_are_
 //! low_to_high_frequency_monotone` in the `quant` unit tests).
 
-use std::fs;
-use std::path::PathBuf;
+mod fixture;
 
 use oxideav_prores::frame::{Profile, parse_frame};
 use oxideav_prores::quant::{self, QuantMatrices};
 
-/// Read a fixture frame, or `None` when the `docs/` corpus submodule is
-/// not checked out (the standalone crate CI has no fixtures — a missing
-/// file is a skip, not a failure, matching `docs_corpus.rs`).
-fn fixture_frame(name: &str) -> Option<Vec<u8>> {
-    let path = PathBuf::from("../../docs/video/prores/fixtures")
-        .join(name)
-        .join("input.mov");
-    let container = match fs::read(&path) {
-        Ok(b) => b,
-        Err(e) => {
-            eprintln!(
-                "skip {name}: missing {} ({e}). docs/ corpus lives in the \
-                 workspace umbrella; the standalone checkout has no fixtures.",
-                path.display()
-            );
-            return None;
-        }
-    };
-    let needle = b"icpf";
-    let mut i = 4usize;
-    while i + 4 <= container.len() {
-        if &container[i..i + 4] == needle {
-            let size_off = i - 4;
-            let frame_size =
-                u32::from_be_bytes(container[size_off..size_off + 4].try_into().unwrap()) as usize;
-            let end = size_off + frame_size;
-            if end <= container.len() && frame_size >= 8 {
-                return Some(container[size_off..end].to_vec());
-            }
-        }
-        i += 1;
-    }
-    panic!("no ProRes frame found in {name}");
-}
-
 /// Decode a fixture's frame header and return the carried
 /// `(luma_qmat, chroma_qmat)` (with the §6.1.1 chroma-copies-luma
-/// fallback already applied by the parser), or `None` when the fixture
-/// is absent.
-fn carried_matrices(name: &str) -> Option<([u8; 64], [u8; 64], bool, bool)> {
-    let frame = fixture_frame(name)?;
+/// fallback already applied by the parser).
+fn carried_matrices(name: &str) -> ([u8; 64], [u8; 64], bool, bool) {
+    let frame = fixture::first_frame(name);
     let (fh, _) = parse_frame(&frame).expect("parse frame header");
-    Some((
+    (
         fh.luma_qmat,
         fh.chroma_qmat,
         fh.load_luma_quantization_matrix,
         fh.load_chroma_quantization_matrix,
-    ))
+    )
 }
 
 fn check(name: &str, profile: Profile, exp_luma: &[u8; 64], exp_chroma: &[u8; 64]) {
-    let Some(frame) = fixture_frame(name) else {
-        return;
-    };
+    let frame = fixture::first_frame(name);
     let (fh, _) = parse_frame(&frame).expect("parse frame header");
     assert_eq!(&fh.luma_qmat, exp_luma, "{name}: carried luma matrix");
     assert_eq!(&fh.chroma_qmat, exp_chroma, "{name}: carried chroma matrix");
@@ -98,6 +61,7 @@ fn check(name: &str, profile: Profile, exp_luma: &[u8; 64], exp_chroma: &[u8; 64
 }
 
 #[test]
+#[ignore = "requires the separate docs/video/prores/fixtures checkout"]
 fn proxy_signature_matches_corpus() {
     check(
         "proxy-1280x720",
@@ -106,12 +70,12 @@ fn proxy_signature_matches_corpus() {
         &quant::SIGNATURE_PROXY_CHROMA_QMAT,
     );
     // Proxy is the only profile that carries a distinct chroma table.
-    if let Some((_, _, load_l, load_c)) = carried_matrices("proxy-1280x720") {
-        assert!(load_l && load_c, "proxy carries both quant tables");
-    }
+    let (_, _, load_l, load_c) = carried_matrices("proxy-1280x720");
+    assert!(load_l && load_c, "proxy carries both quant tables");
 }
 
 #[test]
+#[ignore = "requires the separate docs/video/prores/fixtures checkout"]
 fn lt_signature_matches_corpus() {
     check(
         "lt-1280x720",
@@ -122,6 +86,7 @@ fn lt_signature_matches_corpus() {
 }
 
 #[test]
+#[ignore = "requires the separate docs/video/prores/fixtures checkout"]
 fn standard_signature_matches_corpus() {
     check(
         "sq-1920x1080",
@@ -132,6 +97,7 @@ fn standard_signature_matches_corpus() {
 }
 
 #[test]
+#[ignore = "requires the separate docs/video/prores/fixtures checkout"]
 fn hq_signature_matches_corpus() {
     check(
         "hq-1920x1080",
@@ -142,6 +108,7 @@ fn hq_signature_matches_corpus() {
 }
 
 #[test]
+#[ignore = "requires the separate docs/video/prores/fixtures checkout"]
 fn prores4444_signature_matches_corpus() {
     check(
         "4444-1920x1080",
@@ -152,6 +119,7 @@ fn prores4444_signature_matches_corpus() {
 }
 
 #[test]
+#[ignore = "requires the separate docs/video/prores/fixtures checkout"]
 fn prores4444xq_signature_matches_corpus() {
     check(
         "4444xq-1920x1080",
@@ -164,14 +132,11 @@ fn prores4444xq_signature_matches_corpus() {
 /// The high-quality signature table is shared by HQ / 4444 / 4444 XQ —
 /// all three corpus fixtures must carry the identical matrix.
 #[test]
+#[ignore = "requires the separate docs/video/prores/fixtures checkout"]
 fn hq_family_carries_one_shared_matrix() {
-    let (Some((hq, ..)), Some((v4444, ..)), Some((xq, ..))) = (
-        carried_matrices("hq-1920x1080"),
-        carried_matrices("4444-1920x1080"),
-        carried_matrices("4444xq-1920x1080"),
-    ) else {
-        return;
-    };
+    let (hq, ..) = carried_matrices("hq-1920x1080");
+    let (v4444, ..) = carried_matrices("4444-1920x1080");
+    let (xq, ..) = carried_matrices("4444xq-1920x1080");
     assert_eq!(hq, v4444);
     assert_eq!(hq, xq);
     assert_eq!(&hq, &quant::SIGNATURE_HQ_QMAT);
