@@ -820,7 +820,7 @@ impl Picture {
             let mut groups = bands.chunks_mut(per_worker);
             let first = groups.next();
             let handles: Vec<_> = groups.map(|g| scope.spawn(|| run(g))).collect();
-            let mut result = first.map_or(Ok(()), &run);
+            let mut result = first.map_or(Ok(()), run);
             for handle in handles {
                 let r = handle
                     .join()
