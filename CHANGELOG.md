@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.5](https://github.com/OxideAV/oxideav-prores/compare/v0.1.4...v0.1.5) - 2026-12-26
+
+### Other
+
+- pass the band runner by value (clippy needless_borrows_for_generic_args)
+
 ## [0.1.4](https://github.com/OxideAV/oxideav-prores/compare/v0.1.3...v0.1.4) - 2026-12-13
 
 ### Other
