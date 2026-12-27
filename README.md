@@ -71,7 +71,7 @@ the crate's own entry points:
 
 ```toml
 [dependencies]
-oxideav-core = "0.1"
+oxideav-core = "0.3"
 oxideav-prores = "0.0"
 ```
 
