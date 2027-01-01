@@ -1583,8 +1583,11 @@ fn ours_cases() -> Vec<Ours> {
             );
         }
     }
-    let ramp: [u8; 64] = std::array::from_fn(|i| 2 + (i as u8 * 61 / 63));
-    let reverse: [u8; 64] = std::array::from_fn(|i| 63 - (i as u8 * 61 / 63));
+    // The product reaches 3843. Narrowing first wrapped the weights
+    // in release builds and panicked with overflow checks enabled.
+    let ramp: [u8; 64] = std::array::from_fn(|i| 2 + (i * 61 / 63) as u8);
+    let reverse = ramp.map(|weight| 65 - weight);
+    assert_eq!((ramp[0], ramp[63], reverse[0], reverse[63]), (2, 63, 63, 2));
     for (note, luma, chroma) in [
         ("luma only", ramp, ramp),
         ("both", ramp, reverse),
